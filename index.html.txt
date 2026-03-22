@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>JGaming — Live Streaming</title>
+
+  <!-- Services externes (CDN — aucune installation) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link  href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet"/>
+
+  <style>
+/* ═══════════════════════════════════════════════════
+   VARIABLES & RESET
+═══════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#06060e;--surface:#0b0b18;--card:#0f0f20;--border:#1a1a35;
+  --neon-home:#00f5ff;--neon-live:#ff2d78;--neon-browse:#b400ff;
+  --neon-esport:#00ff88;--neon-clips:#ffaa00;--neon-chat:#ff6af5;
+  --text:#e8e8ff;--muted:#6666aa;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Rajdhani',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.06) 2px,rgba(0,0,0,.06) 4px);pointer-events:none;z-index:9999}
+a{color:var(--neon-home);text-decoration:none}a:hover{text-decoration:underline}
+
+/* ═══════════════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════════════ */
+@keyframes fadeUp   {from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes slideIn  {from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse    {0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.7)}}
+@keyframes spin     {to{transform:rotate(360deg)}}
+@keyframes toastIn  {from{transform:translateX(120%);opacity:0}to{transform:translateX(0);opacity:1}}
+@keyframes toastOut {from{opacity:1}to{opacity:0;transform:translateX(120%)}}
+@keyframes glow     {0%,100%{box-shadow:0 0 10px var(--neon-live)}50%{box-shadow:0 0 30px var(--neon-live),0 0 60px rgba(255,45,120,.3)}}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ AUTH MODAL
+═══════════════════════════════════════════════════ */
+.auth-overlay{position:fixed;inset:0;background:rgba(6,6,14,.96);backdrop-filter:blur(20px);z-index:2000;display:flex;align-items:center;justify-content:center}
+.auth-overlay.hidden{display:none}
+.auth-modal{background:var(--card);border:1px solid var(--border);border-radius:22px;width:440px;max-width:95vw;padding:44px 40px;position:relative;animation:slideIn .4s ease;box-shadow:0 0 100px rgba(0,245,255,.06),0 0 50px rgba(255,45,120,.04)}
+.auth-modal::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--neon-home),var(--neon-live),var(--neon-browse));border-radius:22px 22px 0 0}
+.auth-logo-area{display:flex;flex-direction:column;align-items:center;margin-bottom:30px}
+.auth-logo-area svg{width:60px;height:60px;margin-bottom:14px}
+.auth-brand-text{font-family:'Orbitron',monospace;font-weight:900;font-size:28px;background:linear-gradient(90deg,var(--neon-home),var(--neon-live),var(--neon-browse));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:.12em;filter:drop-shadow(0 0 10px rgba(0,245,255,.4))}
+.auth-tagline{font-size:13px;color:var(--muted);margin-top:6px;text-align:center;letter-spacing:.03em}
+.auth-sep{display:flex;align-items:center;gap:12px;margin:26px 0 18px}
+.auth-sep span{font-size:10px;color:var(--muted);font-family:'Orbitron',monospace;letter-spacing:.1em;white-space:nowrap}
+.auth-sep::before,.auth-sep::after{content:'';flex:1;height:1px;background:var(--border)}
+.btn-google{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 20px;border-radius:11px;background:#fff;border:none;cursor:pointer;font-family:'Rajdhani',sans-serif;font-size:15px;font-weight:600;color:#333;transition:all .2s;box-shadow:0 2px 16px rgba(0,0,0,.35)}
+.btn-google:hover{transform:translateY(-2px);box-shadow:0 6px 30px rgba(0,245,255,.25),0 2px 16px rgba(0,0,0,.35)}
+.btn-google svg{width:20px;height:20px;flex-shrink:0}
+.btn-demo{width:100%;margin-top:10px;padding:13px 20px;border-radius:11px;background:transparent;border:1.5px solid var(--border);cursor:pointer;font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:600;color:var(--muted);letter-spacing:.04em;transition:all .2s}
+.btn-demo:hover{border-color:var(--neon-browse);color:var(--neon-browse);box-shadow:0 0 14px rgba(180,0,255,.15)}
+.auth-legal{margin-top:22px;text-align:center;font-size:11px;color:var(--muted);line-height:1.8}
+.auth-legal a{color:var(--neon-home)}
+.auth-badges{display:flex;gap:8px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.auth-badge{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);background:rgba(255,255,255,.03);border:1px solid var(--border);padding:4px 10px;border-radius:20px;font-family:'Orbitron',monospace;letter-spacing:.06em}
+.bdot{width:5px;height:5px;border-radius:50%}
+.bdot-g{background:var(--neon-esport);box-shadow:0 0 6px var(--neon-esport)}
+.bdot-c{background:var(--neon-home);  box-shadow:0 0 6px var(--neon-home)}
+.bdot-p{background:var(--neon-live);  box-shadow:0 0 6px var(--neon-live)}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ SETUP WIZARD (guide de config)
+═══════════════════════════════════════════════════ */
+.setup-overlay{position:fixed;inset:0;background:rgba(6,6,14,.97);backdrop-filter:blur(20px);z-index:1900;display:flex;align-items:center;justify-content:center}
+.setup-overlay.hidden{display:none}
+.setup-modal{background:var(--card);border:1px solid var(--border);border-radius:22px;width:640px;max-width:95vw;max-height:90vh;overflow-y:auto;animation:slideIn .4s ease;box-shadow:0 0 80px rgba(180,0,255,.08)}
+.setup-modal::-webkit-scrollbar{width:4px}
+.setup-modal::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.setup-header{padding:32px 36px 24px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(0,245,255,.04),rgba(255,45,120,.03))}
+.setup-title{font-family:'Orbitron',monospace;font-size:20px;font-weight:900;color:var(--neon-home);letter-spacing:.1em;text-shadow:0 0 18px var(--neon-home)}
+.setup-subtitle{font-size:13px;color:var(--muted);margin-top:6px}
+.setup-body{padding:28px 36px}
+.setup-steps{display:flex;gap:0;margin-bottom:28px;border-bottom:1px solid var(--border)}
+.setup-step-tab{flex:1;padding:12px 6px;text-align:center;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s}
+.setup-step-tab.active{color:var(--neon-home);border-bottom-color:var(--neon-home)}
+.setup-step-tab.done{color:var(--neon-esport)}
+.setup-panel{display:none}
+.setup-panel.active{display:block;animation:fadeUp .3s ease}
+.setup-service{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:14px}
+.setup-service-title{font-family:'Orbitron',monospace;font-size:12px;font-weight:700;color:var(--text);letter-spacing:.08em;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.setup-service-badge{background:rgba(0,255,136,.1);border:1px solid var(--neon-esport);color:var(--neon-esport);font-size:9px;padding:2px 8px;border-radius:10px}
+.setup-service-desc{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.6}
+.setup-input-row{display:flex;gap:8px;align-items:flex-end}
+.setup-field{flex:1}
+.setup-label{display:block;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--muted);margin-bottom:6px}
+.setup-input{width:100%;background:rgba(0,0,0,.3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:13px;outline:none;transition:border-color .2s}
+.setup-input:focus{border-color:var(--neon-home);box-shadow:0 0 8px rgba(0,245,255,.15)}
+.setup-input.valid{border-color:var(--neon-esport)}
+.setup-link{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,var(--neon-live),var(--neon-browse));border:none;border-radius:8px;padding:9px 16px;color:#fff;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;letter-spacing:.08em;cursor:pointer;text-decoration:none;white-space:nowrap;transition:box-shadow .2s}
+.setup-link:hover{box-shadow:0 0 16px rgba(255,45,120,.4);text-decoration:none}
+.setup-note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6;background:rgba(0,245,255,.04);border-left:2px solid var(--neon-home);padding:8px 12px;border-radius:0 6px 6px 0}
+.setup-nav{display:flex;justify-content:space-between;align-items:center;margin-top:24px;padding-top:20px;border-top:1px solid var(--border)}
+.setup-progress{font-size:11px;color:var(--muted);font-family:'Orbitron',monospace;letter-spacing:.08em}
+.btn-setup-next{padding:10px 24px;border-radius:9px;background:linear-gradient(135deg,var(--neon-home),var(--neon-browse));border:none;color:#fff;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:all .2s}
+.btn-setup-next:hover{box-shadow:0 0 20px rgba(0,245,255,.3);transform:translateY(-1px)}
+.btn-setup-back{padding:10px 20px;border-radius:9px;background:transparent;border:1.5px solid var(--border);color:var(--muted);font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:all .2s}
+.btn-setup-back:hover{border-color:var(--neon-home);color:var(--neon-home)}
+.btn-setup-finish{padding:10px 24px;border-radius:9px;background:linear-gradient(135deg,var(--neon-esport),var(--neon-home));border:none;color:#06060e;font-family:'Orbitron',monospace;font-size:10px;font-weight:900;letter-spacing:.1em;cursor:pointer;transition:all .2s}
+.btn-setup-finish:hover{box-shadow:0 0 20px rgba(0,255,136,.4)}
+.setup-skip{font-size:11px;color:var(--muted);cursor:pointer;text-decoration:underline}
+.setup-skip:hover{color:var(--neon-home)}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ SIDEBAR
+═══════════════════════════════════════════════════ */
+.sidebar{position:fixed;top:0;left:0;width:72px;height:100vh;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;z-index:100}
+.sidebar-logo{width:46px;height:46px;margin-bottom:18px;cursor:pointer}
+.nav-item{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;transition:all .25s;border:1.5px solid transparent;background:transparent}
+.nav-item svg{width:22px;height:22px;fill:var(--muted);transition:fill .25s}
+.nav-item[data-tab="home"]:hover,.nav-item[data-tab="home"].active      {border-color:var(--neon-home);  box-shadow:0 0 14px var(--neon-home),  inset 0 0 10px rgba(0,245,255,.1)}
+.nav-item[data-tab="live"]:hover,.nav-item[data-tab="live"].active      {border-color:var(--neon-live);  box-shadow:0 0 14px var(--neon-live),  inset 0 0 10px rgba(255,45,120,.1)}
+.nav-item[data-tab="browse"]:hover,.nav-item[data-tab="browse"].active  {border-color:var(--neon-browse);box-shadow:0 0 14px var(--neon-browse),inset 0 0 10px rgba(180,0,255,.1)}
+.nav-item[data-tab="mystream"]:hover,.nav-item[data-tab="mystream"].active{border-color:var(--neon-clips);box-shadow:0 0 14px var(--neon-clips),inset 0 0 10px rgba(255,170,0,.1)}
+.nav-item[data-tab="chat"]:hover,.nav-item[data-tab="chat"].active      {border-color:var(--neon-chat);  box-shadow:0 0 14px var(--neon-chat),  inset 0 0 10px rgba(255,106,245,.1)}
+.nav-item[data-tab="setup"]:hover,.nav-item[data-tab="setup"].active    {border-color:var(--neon-esport);box-shadow:0 0 14px var(--neon-esport),inset 0 0 10px rgba(0,255,136,.1)}
+.nav-item[data-tab="home"]:hover svg,   .nav-item[data-tab="home"].active svg    {fill:var(--neon-home)}
+.nav-item[data-tab="live"]:hover svg,   .nav-item[data-tab="live"].active svg    {fill:var(--neon-live)}
+.nav-item[data-tab="browse"]:hover svg, .nav-item[data-tab="browse"].active svg  {fill:var(--neon-browse)}
+.nav-item[data-tab="mystream"]:hover svg,.nav-item[data-tab="mystream"].active svg{fill:var(--neon-clips)}
+.nav-item[data-tab="chat"]:hover svg,   .nav-item[data-tab="chat"].active svg    {fill:var(--neon-chat)}
+.nav-item[data-tab="setup"]:hover svg,  .nav-item[data-tab="setup"].active svg   {fill:var(--neon-esport)}
+.nav-tooltip{position:absolute;left:60px;background:var(--card);border:1px solid var(--border);padding:4px 10px;border-radius:6px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s;font-family:'Orbitron',monospace;font-weight:700;letter-spacing:.06em;color:var(--text)}
+.nav-item:hover .nav-tooltip{opacity:1}
+.sidebar-label{margin-top:auto;font-family:'Orbitron',monospace;font-size:7px;letter-spacing:.1em;color:var(--muted);text-align:center;padding:0 4px}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ TOPBAR
+═══════════════════════════════════════════════════ */
+.topbar{position:fixed;top:0;left:72px;right:0;height:60px;background:rgba(11,11,24,.94);backdrop-filter:blur(14px);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:16px;z-index:90}
+.topbar-brand{font-family:'Orbitron',monospace;font-weight:900;font-size:22px;background:linear-gradient(90deg,var(--neon-home),var(--neon-live),var(--neon-browse));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:.12em;filter:drop-shadow(0 0 8px rgba(0,245,255,.4))}
+.search-bar{flex:1;max-width:380px;margin-left:auto;position:relative}
+.search-bar input{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 16px 8px 38px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;outline:none;transition:border-color .25s}
+.search-bar input:focus{border-color:var(--neon-home);box-shadow:0 0 10px rgba(0,245,255,.2)}
+.search-bar svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;fill:var(--muted)}
+.topbar-actions{display:flex;gap:10px}
+.btn{padding:7px 18px;border-radius:8px;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;cursor:pointer;border:none;letter-spacing:.08em;transition:all .2s}
+.btn-login{background:transparent;border:1.5px solid var(--neon-home);color:var(--neon-home)}
+.btn-login:hover{box-shadow:0 0 14px var(--neon-home);background:rgba(0,245,255,.07)}
+.btn-signup{background:linear-gradient(135deg,var(--neon-live),var(--neon-browse));color:#fff}
+.btn-signup:hover{box-shadow:0 0 18px rgba(255,45,120,.5);transform:translateY(-1px)}
+/* User profile */
+.user-profile{display:none;align-items:center;gap:10px;cursor:pointer;position:relative}
+.user-profile.visible{display:flex;animation:fadeUp .3s ease}
+.u-avatar{width:34px;height:34px;border-radius:50%;overflow:hidden;border:2px solid var(--neon-home);box-shadow:0 0 10px rgba(0,245,255,.3);display:flex;align-items:center;justify-content:center;background:rgba(0,245,255,.1);flex-shrink:0;font-family:'Orbitron',monospace;font-size:13px;font-weight:900;color:var(--neon-home)}
+.u-avatar img{width:100%;height:100%;object-fit:cover;display:none}
+.u-name{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;color:var(--text);letter-spacing:.06em}
+.u-email{font-size:10px;color:var(--muted)}
+.u-caret{fill:var(--muted);width:14px;height:14px;transition:transform .2s;flex-shrink:0}
+.user-profile.open .u-caret{transform:rotate(180deg)}
+.profile-dd{position:absolute;top:calc(100% + 10px);right:0;min-width:220px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:none;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.profile-dd.open{display:block;animation:slideIn .2s ease}
+.dd-head{padding:16px 18px;background:linear-gradient(135deg,rgba(0,245,255,.06),rgba(255,45,120,.04));border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+.dd-av{width:40px;height:40px;border-radius:50%;overflow:hidden;border:2px solid var(--neon-home);flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(0,245,255,.1);font-family:'Orbitron',monospace;font-size:14px;font-weight:900;color:var(--neon-home)}
+.dd-av img{width:100%;height:100%;object-fit:cover;display:none}
+.dd-fn{font-weight:700;font-size:14px;color:var(--text)}
+.dd-em{font-size:11px;color:var(--muted);margin-top:2px}
+.dd-div{height:1px;background:var(--border)}
+.dd-item{padding:12px 18px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px;font-weight:600;color:var(--text);transition:background .15s}
+.dd-item:hover{background:rgba(255,255,255,.04)}
+.dd-item svg{width:16px;height:16px;fill:var(--muted)}
+.dd-item.danger{color:var(--neon-live)}
+.dd-item.danger svg{fill:var(--neon-live)}
+.dd-item.danger:hover{background:rgba(255,45,120,.06)}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ TOAST
+═══════════════════════════════════════════════════ */
+.toast{position:fixed;bottom:28px;right:28px;z-index:3000;background:var(--card);border:1px solid var(--neon-esport);border-radius:14px;padding:14px 20px;display:flex;align-items:center;gap:14px;min-width:280px;max-width:360px;box-shadow:0 8px 30px rgba(0,0,0,.5);transform:translateX(120%);opacity:0}
+.toast.show{animation:toastIn .35s ease forwards}
+.toast-icon{font-size:24px;flex-shrink:0}
+.toast-title{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;letter-spacing:.1em}
+.toast-sub{font-size:12px;color:var(--muted);margin-top:2px}
+
+/* ═══════════════════════════════════════════════════
+   ██████╗ MAIN LAYOUT
+═══════════════════════════════════════════════════ */
+.main{margin-left:72px;padding-top:60px;min-height:100vh}
+.tab-content{display:none;padding:28px 28px 60px}
+.tab-content.active{display:block;animation:fadeUp .3s ease}
+.tab-header{display:flex;align-items:center;gap:14px;margin-bottom:28px}
+.tab-header h1{font-family:'Orbitron',monospace;font-size:24px;font-weight:900;letter-spacing:.08em}
+.tab-line{flex:1;height:1px;background:linear-gradient(90deg,currentColor,transparent)}
+#tab-home    .tab-header h1{color:var(--neon-home);  text-shadow:0 0 18px var(--neon-home)}   #tab-home    .tab-line{color:var(--neon-home)}
+#tab-live    .tab-header h1{color:var(--neon-live);  text-shadow:0 0 18px var(--neon-live)}   #tab-live    .tab-line{color:var(--neon-live)}
+#tab-browse  .tab-header h1{color:var(--neon-browse);text-shadow:0 0 18px var(--neon-browse)} #tab-browse  .tab-line{color:var(--neon-browse)}
+#tab-mystream .tab-header h1{color:var(--neon-clips); text-shadow:0 0 18px var(--neon-clips)} #tab-mystream .tab-line{color:var(--neon-clips)}
+#tab-chat    .tab-header h1{color:var(--neon-chat);  text-shadow:0 0 18px var(--neon-chat)}   #tab-chat    .tab-line{color:var(--neon-chat)}
+
+/* HERO */
+.hero{border-radius:16px;overflow:hidden;height:300px;position:relative;margin-bottom:36px;background:linear-gradient(135deg,#080022,#1a0038,#00102a);border:1px solid var(--border)}
+.hero-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,245,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(0,245,255,.04) 1px,transparent 1px);background-size:40px 40px}
+.hero-glow{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 50%,rgba(0,245,255,.14) 0%,transparent 55%),radial-gradient(ellipse at 72% 50%,rgba(255,45,120,.1) 0%,transparent 55%)}
+.hero-content{position:relative;z-index:2;padding:40px 48px;display:flex;flex-direction:column;justify-content:center;height:100%}
+.hero-tag{display:inline-flex;align-items:center;gap:6px;background:rgba(255,45,120,.13);border:1px solid var(--neon-live);border-radius:20px;padding:4px 14px;font-size:10px;color:var(--neon-live);font-family:'Orbitron',monospace;letter-spacing:.1em;margin-bottom:14px;width:fit-content}
+.hero-dot{width:7px;height:7px;border-radius:50%;background:var(--neon-live);animation:pulse 1.4s infinite}
+.hero-title{font-family:'Orbitron',monospace;font-size:36px;font-weight:900;line-height:1.1;letter-spacing:.06em;background:linear-gradient(90deg,#fff 0%,var(--neon-home) 70%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:10px}
+.hero-sub{font-size:14px;color:var(--muted);max-width:420px;line-height:1.7}
+.hero-actions{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
+.btn-hero-p{padding:10px 24px;border-radius:8px;background:linear-gradient(135deg,var(--neon-live),var(--neon-browse));border:none;color:#fff;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:all .2s;box-shadow:0 0 20px rgba(255,45,120,.3)}
+.btn-hero-p:hover{transform:translateY(-2px);box-shadow:0 0 30px rgba(255,45,120,.5)}
+.btn-hero-s{padding:10px 24px;border-radius:8px;background:transparent;border:1.5px solid rgba(255,255,255,.2);color:#fff;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:all .2s}
+.btn-hero-s:hover{border-color:var(--neon-home);color:var(--neon-home);box-shadow:0 0 12px rgba(0,245,255,.2)}
+
+/* SECTION TITLE */
+.sec-title{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;letter-spacing:.15em;color:var(--muted);margin-bottom:14px;text-transform:uppercase}
+
+/* STREAM GRID */
+.stream-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:32px}
+.stream-card{background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--border);cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
+.stream-card:hover{transform:translateY(-4px)}
+.stream-card[data-neon="cyan"]:hover  {border-color:var(--neon-home);  box-shadow:0 8px 28px rgba(0,245,255,.15)}
+.stream-card[data-neon="pink"]:hover  {border-color:var(--neon-live);  box-shadow:0 8px 28px rgba(255,45,120,.15)}
+.stream-card[data-neon="purple"]:hover{border-color:var(--neon-browse);box-shadow:0 8px 28px rgba(180,0,255,.15)}
+.stream-card[data-neon="green"]:hover {border-color:var(--neon-esport);box-shadow:0 8px 28px rgba(0,255,136,.15)}
+.stream-card[data-neon="orange"]:hover{border-color:var(--neon-clips); box-shadow:0 8px 28px rgba(255,170,0,.15)}
+.s-thumb{width:100%;aspect-ratio:16/9;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:48px}
+.live-badge{position:absolute;top:8px;left:8px;background:var(--neon-live);color:#fff;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;letter-spacing:.12em;padding:3px 8px;border-radius:4px;box-shadow:0 0 10px var(--neon-live);animation:glow 2s infinite}
+.viewer-count{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.7);color:var(--text);font-size:11px;padding:3px 8px;border-radius:4px;display:flex;align-items:center;gap:4px}
+.vdot{width:6px;height:6px;border-radius:50%;background:var(--neon-live)}
+.s-info{padding:12px 14px}
+.s-game{font-size:10px;color:var(--muted);font-family:'Orbitron',monospace;letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.s-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;line-height:1.3}
+.s-user{display:flex;align-items:center;gap:8px}
+.av{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;flex-shrink:0;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.av-c{background:rgba(0,245,255,.15); border:1.5px solid var(--neon-home);  color:var(--neon-home)}
+.av-p{background:rgba(255,45,120,.15);border:1.5px solid var(--neon-live);  color:var(--neon-live)}
+.av-v{background:rgba(180,0,255,.15); border:1.5px solid var(--neon-browse);color:var(--neon-browse)}
+.av-g{background:rgba(0,255,136,.15); border:1.5px solid var(--neon-esport);color:var(--neon-esport)}
+.av-o{background:rgba(255,170,0,.15); border:1.5px solid var(--neon-clips); color:var(--neon-clips)}
+.s-username{font-size:12px;color:var(--muted)}
+.empty-state{padding:40px;text-align:center;color:var(--muted);font-family:'Orbitron',monospace;font-size:11px;letter-spacing:.1em}
+
+/* WATCH PAGE */
+.watch-layout{display:grid;grid-template-columns:1fr 340px;gap:20px}
+@media(max-width:900px){.watch-layout{grid-template-columns:1fr}}
+.video-box{background:#000;border-radius:12px;overflow:hidden;border:1px solid var(--border);aspect-ratio:16/9;position:relative}
+#hls-player{width:100%;height:100%;background:#000}
+.video-offline{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted)}
+.video-offline .off-icon{font-size:52px}
+.video-offline p{font-family:'Orbitron',monospace;font-size:12px;letter-spacing:.1em}
+.watch-info-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-top:16px}
+.watch-title{font-family:'Orbitron',monospace;font-size:17px;font-weight:900;margin-bottom:10px;color:var(--text)}
+.watch-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.w-streamer{display:flex;align-items:center;gap:10px}
+.w-sav{width:36px;height:36px;border-radius:50%;border:2px solid var(--neon-home);overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(0,245,255,.1);font-family:'Orbitron',monospace;font-weight:900;color:var(--neon-home)}
+.w-sav img{width:100%;height:100%;object-fit:cover;display:none}
+.w-sname{font-weight:700;font-size:15px}
+.w-cat{font-size:12px;color:var(--muted);background:rgba(255,255,255,.04);border:1px solid var(--border);padding:4px 10px;border-radius:6px}
+.w-viewers{display:flex;align-items:center;gap:6px;font-family:'Orbitron',monospace;font-size:11px;color:var(--neon-live)}
+.btn-back{display:inline-flex;align-items:center;gap:8px;background:transparent;border:1.5px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:8px;cursor:pointer;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;letter-spacing:.08em;transition:all .2s;margin-bottom:16px}
+.btn-back:hover{border-color:var(--neon-home);color:var(--neon-home)}
+/* Chat sidebar */
+.watch-chat{background:var(--card);border:1px solid var(--neon-chat);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-height:500px;box-shadow:0 0 30px rgba(255,106,245,.08)}
+.w-chat-head{background:linear-gradient(90deg,rgba(255,106,245,.12),rgba(180,0,255,.08));border-bottom:1px solid var(--border);padding:14px 18px;font-family:'Orbitron',monospace;font-size:11px;font-weight:700;color:var(--neon-chat);letter-spacing:.12em;display:flex;align-items:center;gap:8px}
+.w-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.w-chat-msgs::-webkit-scrollbar{width:3px}
+.w-chat-msgs::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.chat-msg{font-size:13px;line-height:1.5}
+.cn{font-weight:700;margin-right:6px}
+.cn.c{color:var(--neon-home)}.cn.p{color:var(--neon-live)}.cn.g{color:var(--neon-esport)}.cn.o{color:var(--neon-clips)}.cn.v{color:var(--neon-browse)}
+.w-chat-input-wrap{padding:10px;border-top:1px solid var(--border);display:flex;gap:8px}
+.w-chat-input{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:13px;outline:none;transition:border-color .2s}
+.w-chat-input:focus{border-color:var(--neon-chat);box-shadow:0 0 8px rgba(255,106,245,.2)}
+.w-chat-send{padding:8px 14px;border-radius:8px;background:linear-gradient(135deg,var(--neon-chat),var(--neon-browse));border:none;color:#fff;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;cursor:pointer;letter-spacing:.08em}
+.chat-login-note{padding:14px;border-top:1px solid var(--border);text-align:center;font-size:12px;color:var(--muted)}
+.chat-login-note button{margin-top:8px;padding:7px 16px;border-radius:8px;background:linear-gradient(135deg,var(--neon-live),var(--neon-browse));border:none;color:#fff;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;cursor:pointer;letter-spacing:.08em}
+
+/* MY STREAM TAB */
+.ms-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:800px){.ms-grid{grid-template-columns:1fr}}
+.ms-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:24px}
+.ms-title{font-family:'Orbitron',monospace;font-size:13px;font-weight:700;letter-spacing:.1em;margin-bottom:20px}
+.ms-title.c{color:var(--neon-home)}.ms-title.o{color:var(--neon-clips)}.ms-title.g{color:var(--neon-esport)}
+.form-group{margin-bottom:16px}
+.form-label{display:block;font-family:'Orbitron',monospace;font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--muted);margin-bottom:7px}
+.form-input,.form-select,.form-textarea{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;outline:none;transition:border-color .2s}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--neon-home);box-shadow:0 0 8px rgba(0,245,255,.15)}
+.form-select{appearance:none;cursor:pointer}
+.form-textarea{resize:vertical;min-height:80px}
+.btn-action{padding:11px 20px;border-radius:9px;border:none;color:#fff;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;cursor:pointer;letter-spacing:.1em;transition:all .2s;width:100%}
+.btn-action.primary{background:linear-gradient(135deg,var(--neon-live),var(--neon-browse));box-shadow:0 0 14px rgba(255,45,120,.2)}
+.btn-action.primary:hover{box-shadow:0 0 24px rgba(255,45,120,.4);transform:translateY(-1px)}
+.btn-action.success{background:linear-gradient(135deg,var(--neon-esport),var(--neon-home));color:#06060e}
+.btn-action.success:hover{box-shadow:0 0 24px rgba(0,255,136,.3);transform:translateY(-1px)}
+.btn-action:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.key-box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:11px 14px;display:flex;align-items:center;gap:8px}
+.key-val{flex:1;font-family:'Orbitron',monospace;font-size:11px;color:var(--neon-esport);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:filter .3s}
+.key-val.hidden{filter:blur(5px);user-select:none}
+.btn-sm{padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:'Orbitron',monospace;font-size:9px;font-weight:700;cursor:pointer;letter-spacing:.06em;transition:all .2s;white-space:nowrap}
+.btn-sm:hover{border-color:var(--neon-home);color:var(--neon-home)}
+.status-bar{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:10px;margin-bottom:20px}
+.status-bar.offline{background:rgba(102,102,170,.07);border:1px solid rgba(102,102,170,.2)}
+.status-bar.online{background:rgba(255,45,120,.07);border:1px solid var(--neon-live)}
+.sdot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sdot.off{background:var(--muted)}
+.sdot.on{background:var(--neon-live);box-shadow:0 0 8px var(--neon-live);animation:pulse 1.4s infinite}
+.slabel{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;letter-spacing:.1em}
+.obs-steps{display:flex;flex-direction:column;gap:12px}
+.obs-step{display:flex;gap:12px;align-items:flex-start}
+.obs-num{width:24px;height:24px;border-radius:50%;background:rgba(0,245,255,.1);border:1.5px solid var(--neon-home);display:flex;align-items:center;justify-content:center;font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--neon-home);flex-shrink:0}
+.obs-text{font-size:13px;line-height:1.6;color:var(--text);padding-top:2px}
+.obs-text code{background:rgba(0,245,255,.08);border:1px solid rgba(0,245,255,.2);border-radius:4px;padding:1px 6px;font-size:12px;color:var(--neon-home)}
+.stat-row{display:flex;justify-content:space-between;align-items:center;padding:11px;background:var(--surface);border-radius:8px;margin-bottom:8px}
+.stat-label{font-size:13px;color:var(--muted)}
+.stat-val{font-family:'Orbitron',monospace;font-size:16px;font-weight:900}
+
+/* CATEGORIES */
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.cat-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:22px 16px;text-align:center;cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s}
+.cat-card:hover{transform:translateY(-3px)}
+.cat-card:nth-child(1):hover{border-color:var(--neon-home);  box-shadow:0 4px 20px rgba(0,245,255,.2)}
+.cat-card:nth-child(2):hover{border-color:var(--neon-live);  box-shadow:0 4px 20px rgba(255,45,120,.2)}
+.cat-card:nth-child(3):hover{border-color:var(--neon-browse);box-shadow:0 4px 20px rgba(180,0,255,.2)}
+.cat-card:nth-child(4):hover{border-color:var(--neon-esport);box-shadow:0 4px 20px rgba(0,255,136,.2)}
+.cat-card:nth-child(5):hover{border-color:var(--neon-clips); box-shadow:0 4px 20px rgba(255,170,0,.2)}
+.cat-card:nth-child(6):hover{border-color:var(--neon-chat);  box-shadow:0 4px 20px rgba(255,106,245,.2)}
+.cat-icon{font-size:36px;margin-bottom:10px}
+.cat-name{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--text);letter-spacing:.08em}
+.cat-count{font-size:11px;color:var(--muted);margin-top:4px}
+
+/* SPINNER */
+.spinner{width:20px;height:20px;border:2px solid var(--border);border-top-color:var(--neon-home);border-radius:50%;animation:spin .8s linear infinite}
+.loading-state{display:flex;align-items:center;justify-content:center;padding:48px;gap:14px;color:var(--muted);font-family:'Orbitron',monospace;font-size:11px;letter-spacing:.1em}
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     AUTH OVERLAY
+══════════════════════════════════════════ -->
+<div id="auth-overlay" class="auth-overlay">
+  <div class="auth-modal">
+    <div class="auth-logo-area">
+      <svg viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="alg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#00f5ff"/><stop offset="50%" stop-color="#ff2d78"/><stop offset="100%" stop-color="#b400ff"/>
+          </linearGradient>
+          <filter id="agf"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect x="7" y="17" width="46" height="28" rx="14" fill="url(#alg)" filter="url(#agf)"/>
+        <rect x="15" y="28" width="10" height="4" rx="2" fill="#06060e"/>
+        <rect x="18" y="25" width="4" height="10" rx="2" fill="#06060e"/>
+        <circle cx="39" cy="28" r="2.5" fill="#06060e" opacity=".85"/><circle cx="45" cy="31" r="2.5" fill="#06060e" opacity=".85"/>
+        <circle cx="39" cy="34" r="2.5" fill="#06060e" opacity=".85"/><circle cx="33" cy="31" r="2.5" fill="#06060e" opacity=".85"/>
+        <rect x="15" y="11" width="9" height="7" rx="3" fill="url(#alg)" opacity=".65"/>
+        <rect x="36" y="11" width="9" height="7" rx="3" fill="url(#alg)" opacity=".65"/>
+        <circle cx="26" cy="31" r="2" fill="#06060e" opacity=".7"/><circle cx="34" cy="31" r="2" fill="#06060e" opacity=".7"/>
+      </svg>
+      <div class="auth-brand-text">JGaming</div>
+      <div class="auth-tagline">Rejoignez la communauté · Streamez en quelques minutes</div>
+    </div>
+    <div class="auth-sep"><span>CONNEXION SÉCURISÉE</span></div>
+    <button class="btn-google" onclick="triggerGoogle()">
+      <svg viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Continuer avec Google
+    </button>
+    <button class="btn-demo" onclick="loginDemo()">🎮 &nbsp;Accès démo — explorer sans compte</button>
+    <div class="auth-legal">En vous connectant vous acceptez nos <a href="#">CGU</a> et <a href="#">Politique de confidentialité</a>.<br/>Votre compte Google est protégé par OAuth 2.0 — aucun mot de passe stocké.</div>
+    <div class="auth-badges">
+      <div class="auth-badge"><span class="bdot bdot-g"></span>OAuth 2.0</div>
+      <div class="auth-badge"><span class="bdot bdot-c"></span>HTTPS</div>
+      <div class="auth-badge"><span class="bdot bdot-p"></span>0 mot de passe</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SETUP WIZARD — guide de configuration
+══════════════════════════════════════════ -->
+<div id="setup-overlay" class="setup-overlay hidden">
+  <div class="setup-modal">
+    <div class="setup-header">
+      <div class="setup-title">⚙️ CONFIGURATION JGAMING</div>
+      <div class="setup-subtitle">Connectez vos services gratuits en 3 étapes — aucun code requis</div>
+    </div>
+    <div class="setup-body">
+      <!-- Tabs -->
+      <div class="setup-steps">
+        <div class="setup-step-tab active" id="stab-1" onclick="goSetupStep(1)">① SUPABASE</div>
+        <div class="setup-step-tab"        id="stab-2" onclick="goSetupStep(2)">② GOOGLE</div>
+        <div class="setup-step-tab"        id="stab-3" onclick="goSetupStep(3)">③ STREAMING</div>
+      </div>
+
+      <!-- Step 1 : Supabase -->
+      <div class="setup-panel active" id="spanel-1">
+        <div class="setup-service">
+          <div class="setup-service-title">🗄️ Supabase <span class="setup-service-badge">GRATUIT</span></div>
+          <div class="setup-service-desc">
+            Supabase est votre base de données + chat en temps réel. Gratuit jusqu'à 50 000 utilisateurs.<br/>
+            <strong style="color:var(--text)">Étapes :</strong> Créer un compte → Nouveau projet → Settings → API → copier les valeurs ci-dessous.
+          </div>
+          <div style="margin-bottom:12px">
+            <a class="setup-link" href="https://supabase.com" target="_blank">🔗 Ouvrir Supabase.com</a>
+          </div>
+          <div class="form-group">
+            <label class="setup-label">PROJECT URL (ex: https://abcd.supabase.co)</label>
+            <input class="setup-input" id="cfg-supabase-url" type="text" placeholder="https://xxxxxxxx.supabase.co" oninput="saveCfg()"/>
+          </div>
+          <div class="form-group">
+            <label class="setup-label">ANON PUBLIC KEY (Settings → API → anon public)</label>
+            <input class="setup-input" id="cfg-supabase-key" type="text" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." oninput="saveCfg()"/>
+          </div>
+          <div class="setup-note">
+            💡 Après avoir créé votre projet Supabase, allez dans <strong>SQL Editor</strong> et exécutez le script SQL affiché dans l'onglet ③ STREAMING pour créer les tables automatiquement.
+          </div>
+        </div>
+        <div class="setup-nav">
+          <span class="setup-skip" onclick="closeSetup()">Configurer plus tard</span>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="setup-progress">Étape 1 / 3</span>
+            <button class="btn-setup-next" onclick="goSetupStep(2)">SUIVANT →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 : Google -->
+      <div class="setup-panel" id="spanel-2">
+        <div class="setup-service">
+          <div class="setup-service-title">🔐 Google OAuth <span class="setup-service-badge">GRATUIT</span></div>
+          <div class="setup-service-desc">
+            Permet à vos utilisateurs de se connecter avec leur compte Gmail. 100% gratuit et illimité.<br/>
+            <strong style="color:var(--text)">Étapes :</strong> console.cloud.google.com → Créer un projet → APIs → Credentials → OAuth 2.0 Client ID (Web) → copier le Client ID.
+          </div>
+          <div style="margin-bottom:12px">
+            <a class="setup-link" href="https://console.cloud.google.com" target="_blank">🔗 Ouvrir Google Cloud Console</a>
+          </div>
+          <div class="form-group">
+            <label class="setup-label">GOOGLE CLIENT ID (ex: 123456789.apps.googleusercontent.com)</label>
+            <input class="setup-input" id="cfg-google-id" type="text" placeholder="123456789.apps.googleusercontent.com" oninput="saveCfg()"/>
+          </div>
+          <div class="setup-note">
+            💡 Dans "Authorized JavaScript origins" ajoutez l'URL de votre site Netlify (ex: <strong>https://jgaming.netlify.app</strong>) et <strong>http://localhost</strong> pour les tests.
+          </div>
+        </div>
+        <div class="setup-nav">
+          <button class="btn-setup-back" onclick="goSetupStep(1)">← RETOUR</button>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="setup-progress">Étape 2 / 3</span>
+            <button class="btn-setup-next" onclick="goSetupStep(3)">SUIVANT →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3 : Streaming -->
+      <div class="setup-panel" id="spanel-3">
+        <div class="setup-service">
+          <div class="setup-service-title">📡 Serveur de streaming <span class="setup-service-badge">~5€/mois</span></div>
+          <div class="setup-service-desc">
+            Le streaming vidéo nécessite un serveur VPS pour recevoir OBS et redistribuer le flux HLS aux spectateurs. C'est la seule partie payante (3-6€/mois).
+          </div>
+          <div style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap">
+            <a class="setup-link" href="https://www.ovhcloud.com/fr/vps/" target="_blank">🔗 OVH VPS 3.50€/mois</a>
+            <a class="setup-link" href="https://digitalocean.com" target="_blank" style="background:linear-gradient(135deg,var(--neon-home),var(--neon-browse))">🔗 DigitalOcean 6$/mois</a>
+          </div>
+          <div class="form-group">
+            <label class="setup-label">URL DE VOTRE VPS (ex: http://123.456.789.0:8000)</label>
+            <input class="setup-input" id="cfg-media-url" type="text" placeholder="http://VOTRE_IP:8000" oninput="saveCfg()"/>
+          </div>
+          <div class="setup-note" style="margin-bottom:16px">
+            💡 <strong>Sur votre VPS</strong>, exécutez ces commandes pour tout installer automatiquement :<br/>
+            <code style="display:block;margin-top:8px;background:rgba(0,0,0,.4);padding:12px;border-radius:6px;font-size:11px;color:var(--neon-esport);font-family:monospace;line-height:1.8">
+              apt update && apt install -y nodejs npm ffmpeg<br/>
+              npm install -g node-media-server pm2<br/>
+              pm2 start "node-media-server" --name jgaming-rtmp<br/>
+              pm2 save && pm2 startup
+            </code>
+          </div>
+          <div class="setup-note">
+            📋 <strong>Script SQL à exécuter dans Supabase → SQL Editor :</strong>
+            <button class="btn-sm" style="margin-left:8px" onclick="copySql()">📋 COPIER SQL</button>
+          </div>
+        </div>
+        <div class="setup-nav">
+          <button class="btn-setup-back" onclick="goSetupStep(2)">← RETOUR</button>
+          <button class="btn-setup-finish" onclick="applyConfig()">✓ APPLIQUER LA CONFIG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SIDEBAR
+══════════════════════════════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo" onclick="switchTab('home')">
+    <svg viewBox="0 0 46 46" xmlns="http://www.w3.org/2000/svg">
+      <defs><linearGradient id="slg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#00f5ff"/><stop offset="50%" stop-color="#ff2d78"/><stop offset="100%" stop-color="#b400ff"/></linearGradient><filter id="sf"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+      <rect x="5" y="13" width="36" height="22" rx="11" fill="url(#slg)" filter="url(#sf)"/>
+      <rect x="11" y="21" width="8" height="3" rx="1.5" fill="#06060e"/><rect x="13.5" y="18.5" width="3" height="8" rx="1.5" fill="#06060e"/>
+      <circle cx="31" cy="21" r="1.8" fill="#06060e" opacity=".85"/><circle cx="35" cy="24" r="1.8" fill="#06060e" opacity=".85"/><circle cx="31" cy="27" r="1.8" fill="#06060e" opacity=".85"/><circle cx="27" cy="24" r="1.8" fill="#06060e" opacity=".85"/>
+      <rect x="11" y="9" width="7" height="5" rx="2" fill="url(#slg)" opacity=".65"/><rect x="28" y="9" width="7" height="5" rx="2" fill="url(#slg)" opacity=".65"/>
+      <circle cx="20" cy="24" r="1.4" fill="#06060e" opacity=".7"/><circle cx="26" cy="24" r="1.4" fill="#06060e" opacity=".7"/>
+    </svg>
+  </div>
+  <div class="nav-item active"  data-tab="home"     onclick="switchTab('home')"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg><span class="nav-tooltip">ACCUEIL</span></div>
+  <div class="nav-item"         data-tab="live"     onclick="switchTab('live')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M6.34 6.34a8 8 0 0 0 0 11.32M17.66 6.34a8 8 0 0 1 0 11.32M3.52 3.52a13 13 0 0 0 0 16.96M20.48 3.52a13 13 0 0 1 0 16.96" stroke="currentColor" stroke-width="1.8" fill="none"/></svg><span class="nav-tooltip">EN DIRECT</span></div>
+  <div class="nav-item"         data-tab="browse"   onclick="switchTab('browse')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="nav-tooltip">PARCOURIR</span></div>
+  <div class="nav-item"         data-tab="mystream" onclick="gotoMyStream()"><svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.069A1 1 0 0 1 21 8.87v6.26a1 1 0 0 1-1.447.894L15 14v-4zM3 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/></svg><span class="nav-tooltip">MA CHAÎNE</span></div>
+  <div class="nav-item"         data-tab="chat"     onclick="switchTab('chat')"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10z"/></svg><span class="nav-tooltip">CHAT</span></div>
+  <div class="nav-item"         data-tab="setup"    onclick="openSetup()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="nav-tooltip">CONFIG</span></div>
+  <p class="sidebar-label">JGaming</p>
+</aside>
+
+<!-- ══════════════════════════════════════════
+     TOPBAR
+══════════════════════════════════════════ -->
+<header class="topbar">
+  <div class="topbar-brand">JGaming</div>
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2" fill="none"/><path d="m21 21-4.35-4.35" stroke="currentColor" stroke-width="2"/></svg>
+    <input type="text" placeholder="Rechercher streamers, jeux..." oninput="filterSearch(this.value)"/>
+  </div>
+  <div id="auth-buttons" class="topbar-actions">
+    <button class="btn btn-login"  onclick="showAuthModal()">CONNEXION</button>
+    <button class="btn btn-signup" onclick="showAuthModal()">S'INSCRIRE</button>
+  </div>
+  <div id="user-profile" class="user-profile" onclick="toggleDd()">
+    <div class="u-avatar"><img id="ua-img" src="" alt=""/><span id="ua-fb">?</span></div>
+    <div><div class="u-name" id="u-name"></div><div class="u-email" id="u-email"></div></div>
+    <svg class="u-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    <div id="profile-dd" class="profile-dd">
+      <div class="dd-head"><div class="dd-av"><img id="dd-img" src="" alt=""/><span id="dd-fb">?</span></div><div><div class="dd-fn" id="dd-fn"></div><div class="dd-em" id="dd-em"></div></div></div>
+      <div class="dd-item" onclick="gotoMyStream()"><svg viewBox="0 0 24 24"><path d="M15 10l4.553-2.069A1 1 0 0 1 21 8.87v6.26a1 1 0 0 1-1.447.894L15 14v-4zM3 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8z"/></svg>Ma chaîne</div>
+      <div class="dd-item" onclick="openSetup()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Configuration</div>
+      <div class="dd-div"></div>
+      <div class="dd-item danger" onclick="logout()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Déconnexion</div>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════
+     TOAST
+══════════════════════════════════════════ -->
+<div id="toast" class="toast">
+  <div id="t-icon" class="toast-icon"></div>
+  <div><div id="t-title" class="toast-title"></div><div id="t-sub" class="toast-sub"></div></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════ -->
+<main class="main">
+
+  <!-- WATCH -->
+  <div id="tab-watch" class="tab-content">
+    <button class="btn-back" onclick="switchTab('live')">← Retour</button>
+    <div class="watch-layout">
+      <div>
+        <div class="video-box">
+          <video id="hls-player" controls autoplay muted playsinline></video>
+          <div class="video-offline" id="video-offline" style="display:none">
+            <div class="off-icon">📡</div><p>STREAM HORS LIGNE</p>
+          </div>
+        </div>
+        <div class="watch-info-box">
+          <div class="watch-title" id="w-title">Chargement...</div>
+          <div class="watch-meta">
+            <div class="w-streamer">
+              <div class="w-sav"><img id="w-sav-img" src="" alt=""/><span id="w-sav-fb">?</span></div>
+              <div class="w-sname" id="w-sname"></div>
+            </div>
+            <div class="w-cat" id="w-cat"></div>
+            <div class="w-viewers"><span id="w-viewers">0</span>&nbsp;viewers</div>
+          </div>
+        </div>
+      </div>
+      <div class="watch-chat">
+        <div class="w-chat-head">💬 CHAT EN DIRECT</div>
+        <div class="w-chat-msgs" id="w-chat-msgs"></div>
+        <div id="w-chat-input" class="w-chat-input-wrap" style="display:none">
+          <input class="w-chat-input" type="text" placeholder="Message..." id="w-chat-field" onkeydown="sendWatchChat(event)"/>
+          <button class="w-chat-send" onclick="sendWatchChat({key:'Enter'})">→</button>
+        </div>
+        <div id="w-chat-login" class="chat-login-note">
+          <p>Connectez-vous pour participer au chat</p>
+          <button onclick="showAuthModal()">SE CONNECTER</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCUEIL -->
+  <div id="tab-home" class="tab-content active">
+    <div class="tab-header"><h1>ACCUEIL</h1><div class="tab-line"></div></div>
+    <div class="hero">
+      <div class="hero-grid"></div><div class="hero-glow"></div>
+      <div class="hero-content">
+        <div class="hero-tag"><span class="hero-dot"></span><span id="live-count">0</span>&nbsp;streams EN DIRECT</div>
+        <div class="hero-title">BIENVENUE SUR<br/>JGAMING</div>
+        <p class="hero-sub">Crée ta chaîne, stream depuis OBS et fais grandir ta communauté — entièrement gratuit pour démarrer.</p>
+        <div class="hero-actions">
+          <button class="btn-hero-p" onclick="switchTab('live')">▶ REGARDER EN DIRECT</button>
+          <button class="btn-hero-s" onclick="gotoMyStream()">+ CRÉER MA CHAÎNE</button>
+        </div>
+      </div>
+    </div>
+    <p class="sec-title">🔥 Lives en ce moment</p>
+    <div class="stream-grid" id="home-grid"><div class="loading-state"><div class="spinner"></div>CHARGEMENT...</div></div>
+    <p class="sec-title">📺 Toutes les chaînes</p>
+    <div class="stream-grid" id="all-grid"></div>
+  </div>
+
+  <!-- EN DIRECT -->
+  <div id="tab-live" class="tab-content">
+    <div class="tab-header"><h1>EN DIRECT</h1><div class="tab-line"></div></div>
+    <div class="stream-grid" id="live-grid"><div class="loading-state"><div class="spinner"></div>CHARGEMENT...</div></div>
+  </div>
+
+  <!-- PARCOURIR -->
+  <div id="tab-browse" class="tab-content">
+    <div class="tab-header"><h1>PARCOURIR</h1><div class="tab-line"></div></div>
+    <p class="sec-title">🎮 Catégories</p>
+    <div class="cat-grid">
+      <div class="cat-card" onclick="filterCategory('fps')"><div class="cat-icon">🔫</div><div class="cat-name">FPS</div><div class="cat-count" id="cnt-fps">— streams</div></div>
+      <div class="cat-card" onclick="filterCategory('rpg')"><div class="cat-icon">⚔️</div><div class="cat-name">RPG</div><div class="cat-count" id="cnt-rpg">— streams</div></div>
+      <div class="cat-card" onclick="filterCategory('racing')"><div class="cat-icon">🏎️</div><div class="cat-name">RACING</div><div class="cat-count" id="cnt-racing">— streams</div></div>
+      <div class="cat-card" onclick="filterCategory('esport')"><div class="cat-icon">🏆</div><div class="cat-name">ESPORT</div><div class="cat-count" id="cnt-esport">— streams</div></div>
+      <div class="cat-card" onclick="filterCategory('minecraft')"><div class="cat-icon">⛏️</div><div class="cat-name">MINECRAFT</div><div class="cat-count" id="cnt-minecraft">— streams</div></div>
+      <div class="cat-card" onclick="filterCategory('chatting')"><div class="cat-icon">💬</div><div class="cat-name">JUST CHATTING</div><div class="cat-count" id="cnt-chatting">— streams</div></div>
+    </div>
+    <p class="sec-title" style="margin-top:32px">🔍 Résultats</p>
+    <div class="stream-grid" id="browse-grid"></div>
+  </div>
+
+  <!-- MA CHAÎNE -->
+  <div id="tab-mystream" class="tab-content">
+    <div class="tab-header"><h1>MA CHAÎNE</h1><div class="tab-line"></div></div>
+    <div id="mystream-body"></div>
+  </div>
+
+  <!-- CHAT GLOBAL -->
+  <div id="tab-chat" class="tab-content">
+    <div class="tab-header"><h1>CHAT GLOBAL</h1><div class="tab-line"></div></div>
+    <div class="watch-chat" style="max-width:520px">
+      <div class="w-chat-head">💬 CHAT COMMUNAUTÉ</div>
+      <div class="w-chat-msgs" id="global-chat" style="height:320px"></div>
+      <div id="global-chat-input" class="w-chat-input-wrap" style="display:none">
+        <input class="w-chat-input" type="text" placeholder="Message..." id="gchat-field" onkeydown="sendGlobalChat(event)"/>
+        <button class="w-chat-send" onclick="sendGlobalChat({key:'Enter'})">→</button>
+      </div>
+      <div id="global-chat-login" class="chat-login-note">
+        <p>Connectez-vous pour envoyer des messages</p>
+        <button onclick="showAuthModal()">SE CONNECTER</button>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ══════════════════════════════════════════════════════
+     JAVASCRIPT COMPLET
+══════════════════════════════════════════════════════ -->
+<script>
+/* ═══════════════════════════════════════════════
+   CONFIG — sera remplie via le Setup Wizard
+   ou manuellement en éditant ce fichier
+═══════════════════════════════════════════════ */
+let CFG = {
+  googleClientId: '',
+  supabaseUrl:    '',
+  supabaseKey:    '',
+  mediaUrl:       '',   // ex: http://votre-ip:8000
+  apiUrl:         '',   // optionnel si backend Railway
+};
+
+/* Charger la config sauvegardée */
+(function loadSavedCfg() {
+  try {
+    const saved = localStorage.getItem('jgaming_cfg');
+    if (saved) Object.assign(CFG, JSON.parse(saved));
+  } catch(e) {}
+})();
+
+/* ═══════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════ */
+let currentUser     = null;
+let sessionToken    = null;
+let hlsInstance     = null;
+let supabase_client = null;
+let chatSub         = null;
+let currentChannel  = null;
+let allChannels     = [];
+let myChannel       = null;
+
+/* ═══════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════ */
+window.addEventListener('load', async () => {
+  // Restaurer session
+  const su = sessionStorage.getItem('jg_user');
+  const st = sessionStorage.getItem('jg_token');
+  if (su && st) {
+    try { currentUser = JSON.parse(su); sessionToken = st; applyLoggedIn(currentUser); }
+    catch(e) { clearSess(); }
+  }
+
+  // Init Supabase si configuré
+  if (CFG.supabaseUrl && CFG.supabaseKey) {
+    try { supabase_client = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); }
+    catch(e) {}
+  }
+
+  // Init Google si configuré
+  if (CFG.googleClientId) initGoogle();
+
+  // Charger les chaînes
+  await loadChannels();
+
+  // Remplir les champs du setup wizard avec la config existante
+  loadCfgIntoSetup();
+
+  // Chat démo global
+  startDemoChat();
+
+  // Rafraîchir les chaînes toutes les 30 secondes
+  setInterval(loadChannels, 30000);
+});
+
+/* ═══════════════════════════════════════════════
+   GOOGLE AUTH
+═══════════════════════════════════════════════ */
+function initGoogle() {
+  const wait = setInterval(() => {
+    if (typeof google !== 'undefined' && google.accounts) {
+      clearInterval(wait);
+      google.accounts.id.initialize({
+        client_id:   CFG.googleClientId,
+        callback:    handleGoogle,
+        auto_select: false,
+        ux_mode:     'popup',
+      });
+    }
+  }, 300);
+}
+
+function triggerGoogle() {
+  if (!CFG.googleClientId) {
+    showToast('⚙️','CONFIG REQUISE','Configurez d\'abord votre Client ID Google dans ⚙️','#ffaa00');
+    setTimeout(openSetup, 1000);
+    return;
+  }
+  if (typeof google !== 'undefined' && google.accounts) {
+    google.accounts.id.prompt((n) => {
+      if (n.isNotDisplayed() || n.isSkippedMoment()) loginDemo();
+    });
+  } else {
+    showToast('⚠️','SDK EN CHARGEMENT','Réessayez dans 2 secondes','#ffaa00');
+  }
+}
+
+async function handleGoogle(response) {
+  try {
+    // Décoder le JWT Google (côté client — pour un vrai backend utiliser server.js)
+    const payload = JSON.parse(atob(response.credential.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    const user = {
+      id:      payload.sub,
+      name:    payload.name,
+      email:   payload.email,
+      picture: payload.picture || '',
+      initial: (payload.name||'U')[0].toUpperCase(),
+      source:  'google',
+    };
+
+    // Si backend configuré, vérifier côté serveur
+    if (CFG.apiUrl) {
+      try {
+        const r = await fetch(`${CFG.apiUrl}/api/auth/google`, {
+          method: 'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ token: response.credential })
+        });
+        if (r.ok) { const d = await r.json(); sessionToken = d.sessionToken; }
+      } catch(e) { sessionToken = 'local_' + payload.sub; }
+    } else {
+      sessionToken = 'local_' + payload.sub;
+    }
+
+    loginSuccess(user);
+  } catch(e) { loginDemo(); }
+}
+
+function loginDemo() {
+  loginSuccess({ id:'demo', name:'Joueur Démo', email:'demo@jgaming.gg', picture:'', initial:'D', source:'demo' });
+}
+
+function loginSuccess(user) {
+  currentUser  = user;
+  sessionToken = sessionToken || ('demo_' + Date.now());
+  sessionStorage.setItem('jg_user',  JSON.stringify(user));
+  sessionStorage.setItem('jg_token', sessionToken);
+  applyLoggedIn(user);
+  showToast('🎮','CONNEXION RÉUSSIE','Bienvenue ' + user.name + ' !','#00ff88');
+  switchTab('home');
+}
+
+function applyLoggedIn(user) {
+  document.getElementById('auth-overlay').classList.add('hidden');
+  document.getElementById('auth-buttons').style.display = 'none';
+  document.getElementById('user-profile').classList.add('visible');
+  setAv('ua-img','ua-fb',user);
+  setAv('dd-img','dd-fb',user);
+  document.getElementById('u-name').textContent  = user.name.split(' ')[0].toUpperCase();
+  document.getElementById('u-email').textContent = user.email;
+  document.getElementById('dd-fn').textContent   = user.name;
+  document.getElementById('dd-em').textContent   = user.email;
+  document.getElementById('global-chat-input').style.display = 'flex';
+  document.getElementById('global-chat-login').style.display  = 'none';
+}
+
+function setAv(imgId, fbId, user) {
+  const img = document.getElementById(imgId), fb = document.getElementById(fbId);
+  if (user.picture) { img.src=user.picture; img.style.display='block'; fb.style.display='none'; }
+  else              { img.style.display='none'; fb.style.display='block'; fb.textContent=user.initial||'?'; }
+}
+
+function logout() {
+  clearSess();
+  document.getElementById('auth-buttons').style.display = 'flex';
+  document.getElementById('user-profile').classList.remove('visible');
+  document.getElementById('profile-dd').classList.remove('open');
+  document.getElementById('user-profile').classList.remove('open');
+  document.getElementById('global-chat-input').style.display = 'none';
+  document.getElementById('global-chat-login').style.display  = 'block';
+  document.getElementById('auth-overlay').classList.remove('hidden');
+  showToast('👋','DÉCONNECTÉ','À bientôt sur JGaming !','#ff2d78');
+}
+
+function clearSess() {
+  currentUser=null; sessionToken=null;
+  sessionStorage.removeItem('jg_user'); sessionStorage.removeItem('jg_token');
+}
+
+function showAuthModal() { document.getElementById('auth-overlay').classList.remove('hidden'); }
+function gotoMyStream()  { if (!currentUser) { showAuthModal(); return; } switchTab('mystream'); }
+
+/* ═══════════════════════════════════════════════
+   CHANNELS — LOAD & RENDER
+═══════════════════════════════════════════════ */
+const NEONS  = ['cyan','pink','purple','green','orange'];
+const AVCLSS = ['av-c','av-p','av-v','av-g','av-o'];
+const BGSMAP = [
+  'linear-gradient(135deg,#0a0025,#2a0040)',
+  'linear-gradient(135deg,#001820,#003040)',
+  'linear-gradient(135deg,#002010,#004020)',
+  'linear-gradient(135deg,#1a0000,#350010)',
+  'linear-gradient(135deg,#0f0008,#280020)',
+  'linear-gradient(135deg,#00001a,#00003a)',
+];
+const EMOJIMAP = {fps:'🔫',rpg:'⚔️',racing:'🏎️',esport:'🏆',minecraft:'⛏️',chatting:'💬',gaming:'🎮'};
+
+async function loadChannels() {
+  try {
+    if (CFG.supabaseUrl && CFG.supabaseKey && supabase_client) {
+      // Charger depuis Supabase directement
+      const { data } = await supabase_client
+        .from('channels')
+        .select('id,name,description,category,is_live,viewer_count,stream_key,users(id,name,picture)')
+        .order('is_live',{ascending:false})
+        .order('viewer_count',{ascending:false});
+      if (data && data.length) { allChannels = data; renderAll(); return; }
+    }
+    if (CFG.apiUrl) {
+      const res = await fetch(`${CFG.apiUrl}/api/channels`);
+      const data = await res.json();
+      if (data && data.length) { allChannels = data; renderAll(); return; }
+    }
+  } catch(e) {}
+  // Mode démo si aucun backend
+  allChannels = DEMO_CHANNELS;
+  renderAll();
+}
+
+function renderAll() {
+  const live = allChannels.filter(c => c.is_live);
+  const all  = allChannels;
+
+  document.getElementById('live-count').textContent = live.length;
+
+  renderGrid('home-grid', live.slice(0,6));
+  renderGrid('all-grid',  all);
+  renderGrid('live-grid', live);
+  renderGrid('browse-grid', all);
+
+  // Compter par catégorie
+  ['fps','rpg','racing','esport','minecraft','chatting'].forEach(cat => {
+    const el = document.getElementById('cnt-'+cat);
+    if (el) el.textContent = all.filter(c=>c.category===cat).length + ' chaînes';
+  });
+}
+
+function renderGrid(id, channels) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!channels.length) { el.innerHTML = '<div class="empty-state">AUCUNE CHAÎNE POUR L\'INSTANT</div>'; return; }
+  el.innerHTML = channels.map((ch,i) => buildCard(ch,i)).join('');
+}
+
+function buildCard(ch, i) {
+  const user  = ch.users || { name: ch.name||'Streamer', picture:'' };
+  const neon  = NEONS[i % NEONS.length];
+  const avcls = AVCLSS[i % AVCLSS.length];
+  const bg    = BGSMAP[i % BGSMAP.length];
+  const emoji = EMOJIMAP[(ch.category||'gaming').toLowerCase()] || '🎮';
+  const safe  = JSON.stringify(ch.id);
+  return `
+    <div class="stream-card" data-neon="${neon}" onclick="watchChannel(${safe})">
+      <div class="s-thumb" style="background:${bg}">
+        ${emoji}
+        ${ch.is_live ? '<div class="live-badge">LIVE</div>' : ''}
+        <div class="viewer-count"><span class="vdot"></span>${(ch.viewer_count||0).toLocaleString()}</div>
+      </div>
+      <div class="s-info">
+        <div class="s-game">${(ch.category||'gaming').toUpperCase()}</div>
+        <div class="s-title">${esc(ch.description||ch.name||'Stream en cours')}</div>
+        <div class="s-user">
+          <div class="av ${avcls}">${user.picture?`<img src="${esc(user.picture)}" onerror="this.style.display='none'"/>`:user.name[0].toUpperCase()}</div>
+          <span class="s-username">${esc(user.name)}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function filterSearch(q) {
+  if (!q) { renderGrid('browse-grid', allChannels); return; }
+  const f = allChannels.filter(c =>
+    (c.name||'').toLowerCase().includes(q.toLowerCase()) ||
+    (c.description||'').toLowerCase().includes(q.toLowerCase()) ||
+    (c.category||'').toLowerCase().includes(q.toLowerCase())
+  );
+  renderGrid('browse-grid', f);
+  switchTab('browse');
+}
+
+function filterCategory(cat) {
+  renderGrid('browse-grid', allChannels.filter(c => c.category===cat));
+}
+
+/* ═══════════════════════════════════════════════
+   WATCH CHANNEL
+═══════════════════════════════════════════════ */
+async function watchChannel(channelId) {
+  switchTab('watch');
+  const ch = allChannels.find(c => c.id === channelId) || DEMO_CHANNELS[0];
+  currentChannel = ch;
+  const user = ch.users || { name: ch.name, picture:'' };
+
+  document.getElementById('w-title').textContent  = ch.description || ch.name;
+  document.getElementById('w-sname').textContent  = user.name;
+  document.getElementById('w-cat').textContent    = (ch.category||'gaming').toUpperCase();
+  document.getElementById('w-viewers').textContent = (ch.viewer_count||0).toLocaleString();
+  document.getElementById('w-sav-fb').textContent = user.name[0].toUpperCase();
+
+  if (user.picture) {
+    const img = document.getElementById('w-sav-img');
+    img.src=user.picture; img.style.display='block';
+    document.getElementById('w-sav-fb').style.display='none';
+  }
+
+  if (ch.is_live && CFG.mediaUrl && ch.stream_key) {
+    document.getElementById('video-offline').style.display='none';
+    loadHLS(`${CFG.mediaUrl}/live/${ch.stream_key}/index.m3u8`);
+  } else {
+    document.getElementById('video-offline').style.display='flex';
+    if (hlsInstance) { hlsInstance.destroy(); hlsInstance=null; }
+  }
+
+  // Chat
+  loadWatchChat(channelId);
+  if (currentUser) {
+    document.getElementById('w-chat-input').style.display='flex';
+    document.getElementById('w-chat-login').style.display='none';
+  }
+}
+
+function loadHLS(url) {
+  const video = document.getElementById('hls-player');
+  if (hlsInstance) hlsInstance.destroy();
+  if (Hls.isSupported()) {
+    hlsInstance = new Hls({ lowLatencyMode:true });
+    hlsInstance.loadSource(url);
+    hlsInstance.attachMedia(video);
+    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(()=>{}));
+    hlsInstance.on(Hls.Events.ERROR, (e,d) => {
+      if (d.fatal) document.getElementById('video-offline').style.display='flex';
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+  }
+}
+
+async function loadWatchChat(channelId) {
+  const el = document.getElementById('w-chat-msgs');
+  el.innerHTML = '';
+
+  // Messages récents depuis Supabase
+  if (supabase_client) {
+    try {
+      const { data } = await supabase_client
+        .from('messages')
+        .select('content,users(name)')
+        .eq('channel_id', channelId)
+        .order('created_at',{ascending:false})
+        .limit(40);
+      if (data) data.reverse().forEach(m => appendMsg('w-chat-msgs', m.users?.name||'User', m.content));
+    } catch(e) {}
+
+    // Realtime
+    if (chatSub) chatSub.unsubscribe();
+    chatSub = supabase_client
+      .channel('chat:'+channelId)
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`channel_id=eq.${channelId}`},
+        p => appendMsg('w-chat-msgs', p.new.user_name||'User', p.new.content))
+      .subscribe();
+  } else {
+    appendMsg('w-chat-msgs','Système','👋 Chat activé une fois Supabase configuré !');
+  }
+}
+
+async function sendWatchChat(e) {
+  if (e.key !== 'Enter' || !currentUser || !currentChannel) return;
+  const inp = document.getElementById('w-chat-field');
+  const val = inp.value.trim(); if (!val) return;
+  inp.value = '';
+  appendMsg('w-chat-msgs', currentUser.name.split(' ')[0], val);
+  if (supabase_client) {
+    try {
+      await supabase_client.from('messages').insert({
+        channel_id: currentChannel.id,
+        user_id:    currentUser.id,
+        content:    val,
+        user_name:  currentUser.name.split(' ')[0],
+      });
+    } catch(e) {}
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   MA CHAÎNE
+═══════════════════════════════════════════════ */
+async function renderMyStream() {
+  const el = document.getElementById('mystream-body');
+  if (!currentUser) { el.innerHTML='<p style="color:var(--muted);padding:20px">Connectez-vous pour accéder à votre chaîne.</p>'; return; }
+
+  el.innerHTML = '<div class="loading-state"><div class="spinner"></div>CHARGEMENT...</div>';
+
+  // Chercher la chaîne de l'utilisateur
+  myChannel = null;
+  if (supabase_client) {
+    try {
+      const { data } = await supabase_client
+        .from('channels').select('*,users(id,name)')
+        .eq('user_id', currentUser.id).single();
+      myChannel = data;
+    } catch(e) {}
+  }
+
+  if (myChannel) renderDashboard();
+  else renderCreateForm();
+}
+
+function renderCreateForm() {
+  document.getElementById('mystream-body').innerHTML = `
+    <div class="ms-grid">
+      <div class="ms-card">
+        <div class="ms-title c">✦ CRÉER MA CHAÎNE</div>
+        <div class="form-group">
+          <label class="form-label">NOM DE LA CHAÎNE</label>
+          <input class="form-input" id="ch-name" type="text" placeholder="ex: monpseudo_gaming" maxlength="30"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">DESCRIPTION / TITRE DU STREAM</label>
+          <textarea class="form-textarea" id="ch-desc" placeholder="Décrivez votre chaîne..."></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">CATÉGORIE</label>
+          <select class="form-select" id="ch-cat">
+            <option value="fps">FPS / Tir</option>
+            <option value="rpg">RPG / Aventure</option>
+            <option value="racing">Racing</option>
+            <option value="esport">Esport</option>
+            <option value="minecraft">Minecraft</option>
+            <option value="chatting">Just Chatting</option>
+            <option value="gaming">Gaming général</option>
+          </select>
+        </div>
+        <button class="btn-action primary" id="btn-create" onclick="createChannel()">CRÉER MA CHAÎNE →</button>
+        ${!CFG.supabaseUrl ? '<p style="color:var(--neon-clips);font-size:11px;margin-top:10px;font-family:Orbitron,monospace;letter-spacing:.06em">⚠️ Configurez Supabase d\'abord (⚙️ en bas de la sidebar)</p>' : ''}
+      </div>
+      <div class="ms-card">
+        <div class="ms-title o">⚡ COMMENT STREAMER</div>
+        <div class="obs-steps">
+          <div class="obs-step"><div class="obs-num">1</div><div class="obs-text">Télécharger <strong>OBS Studio</strong> → <a href="https://obsproject.com" target="_blank">obsproject.com</a> (gratuit)</div></div>
+          <div class="obs-step"><div class="obs-num">2</div><div class="obs-text">Dans OBS → <strong>Paramètres → Diffusion</strong><br/>Service : <code>Personnalisé</code></div></div>
+          <div class="obs-step"><div class="obs-num">3</div><div class="obs-text">Serveur : <code>${CFG.mediaUrl||'http://votre-serveur:1935/live'}</code></div></div>
+          <div class="obs-step"><div class="obs-num">4</div><div class="obs-text">Clé de stream : <em>fournie après création de la chaîne</em></div></div>
+          <div class="obs-step"><div class="obs-num">5</div><div class="obs-text">Cliquez <strong>Lancer le stream</strong> dans OBS 🚀</div></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function createChannel() {
+  const name = document.getElementById('ch-name').value.trim();
+  const desc = document.getElementById('ch-desc').value.trim();
+  const cat  = document.getElementById('ch-cat').value;
+  if (!name || name.length < 3) { showToast('⚠️','ERREUR','Nom trop court (min 3 caractères)','#ffaa00'); return; }
+
+  const btn = document.getElementById('btn-create');
+  btn.disabled=true; btn.textContent='CRÉATION...';
+
+  const streamKey = 'sk_' + Math.random().toString(36).slice(2,18) + Math.random().toString(36).slice(2,10);
+
+  if (supabase_client) {
+    try {
+      const { data, error } = await supabase_client
+        .from('channels')
+        .insert({ user_id:currentUser.id, name:name.toLowerCase().replace(/\s+/g,'_'), description:desc, category:cat, stream_key:streamKey, is_live:false, viewer_count:0 })
+        .select().single();
+      if (error) throw error;
+      myChannel = data;
+      allChannels.push(data);
+      showToast('🎉','CHAÎNE CRÉÉE !','Votre chaîne est prête !','#00ff88');
+      renderDashboard();
+      return;
+    } catch(e) {
+      showToast('❌','ERREUR', e.message||'Impossible de créer','#ff2d78');
+      btn.disabled=false; btn.textContent='CRÉER MA CHAÎNE →';
+      return;
+    }
+  }
+
+  // Mode démo si Supabase pas configuré
+  myChannel = { id:'demo_'+Date.now(), user_id:currentUser.id, name:name.toLowerCase().replace(/\s+/g,'_'), description:desc, category:cat, stream_key:streamKey, is_live:false, viewer_count:0 };
+  showToast('🎉','CHAÎNE CRÉÉE (DÉMO)','Connectez Supabase pour la rendre persistante','#b400ff');
+  renderDashboard();
+}
+
+function renderDashboard() {
+  const ch = myChannel;
+  const rtmp = (CFG.mediaUrl||'http://votre-serveur:1935').replace(':8000','').replace(/\/$/,'') + ':1935/live';
+  document.getElementById('mystream-body').innerHTML = `
+    <div class="status-bar ${ch.is_live?'online':'offline'}">
+      <div class="sdot ${ch.is_live?'on':'off'}"></div>
+      <div class="slabel">${ch.is_live?'🔴 EN DIRECT — '+ch.viewer_count+' viewers':'⭕ HORS LIGNE — Démarrez OBS pour aller en live'}</div>
+    </div>
+    <div class="ms-grid">
+      <div class="ms-card">
+        <div class="ms-title c">📡 CONFIG OBS</div>
+        <div class="form-group">
+          <label class="form-label">SERVEUR RTMP — coller dans OBS</label>
+          <div class="key-box"><div class="key-val">${esc(rtmp)}</div><button class="btn-sm" onclick="copyTxt('${esc(rtmp)}','Serveur copié !')">COPIER</button></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">CLÉ DE STREAM — coller dans OBS (ne pas partager)</label>
+          <div class="key-box">
+            <div class="key-val hidden" id="sk-val">${esc(ch.stream_key||'sk_demo_xxxx')}</div>
+            <button class="btn-sm" onclick="toggleKey()">VOIR</button>
+            <button class="btn-sm" onclick="copyTxt(document.getElementById('sk-val').textContent,'Clé copiée !')">COPIER</button>
+          </div>
+        </div>
+      </div>
+      <div class="ms-card">
+        <div class="ms-title o">✏️ INFOS DU STREAM</div>
+        <div class="form-group">
+          <label class="form-label">TITRE</label>
+          <input class="form-input" id="edit-desc" type="text" value="${esc(ch.description||'')}" placeholder="Titre de votre stream"/>
+        </div>
+        <div class="form-group">
+          <label class="form-label">CATÉGORIE</label>
+          <select class="form-select" id="edit-cat">
+            <option value="fps" ${ch.category==='fps'?'selected':''}>FPS / Tir</option>
+            <option value="rpg" ${ch.category==='rpg'?'selected':''}>RPG / Aventure</option>
+            <option value="racing" ${ch.category==='racing'?'selected':''}>Racing</option>
+            <option value="esport" ${ch.category==='esport'?'selected':''}>Esport</option>
+            <option value="minecraft" ${ch.category==='minecraft'?'selected':''}>Minecraft</option>
+            <option value="chatting" ${ch.category==='chatting'?'selected':''}>Just Chatting</option>
+            <option value="gaming" ${ch.category==='gaming'?'selected':''}>Gaming général</option>
+          </select>
+        </div>
+        <button class="btn-action success" onclick="saveInfo()">✓ SAUVEGARDER</button>
+      </div>
+      <div class="ms-card">
+        <div class="ms-title g">📊 STATS</div>
+        <div class="stat-row"><span class="stat-label">Viewers actuels</span><span class="stat-val" style="color:var(--neon-esport)">${ch.viewer_count||0}</span></div>
+        <div class="stat-row"><span class="stat-label">Statut</span><span class="stat-val" style="font-size:11px;color:${ch.is_live?'var(--neon-live)':'var(--muted)'}">${ch.is_live?'● EN DIRECT':'⭕ OFFLINE'}</span></div>
+        <div class="stat-row"><span class="stat-label">Nom de chaîne</span><span class="stat-val" style="font-size:12px;color:var(--neon-home)">${esc(ch.name)}</span></div>
+      </div>
+    </div>`;
+}
+
+function toggleKey() { document.getElementById('sk-val').classList.toggle('hidden'); }
+
+async function saveInfo() {
+  if (!myChannel) return;
+  const desc = document.getElementById('edit-desc').value.trim();
+  const cat  = document.getElementById('edit-cat').value;
+  if (supabase_client) {
+    try {
+      await supabase_client.from('channels').update({description:desc,category:cat}).eq('id',myChannel.id);
+      myChannel.description=desc; myChannel.category=cat;
+      showToast('✅','SAUVEGARDÉ','Infos mises à jour','#00ff88');
+    } catch(e) { showToast('❌','ERREUR',e.message,'#ff2d78'); }
+  } else {
+    myChannel.description=desc; myChannel.category=cat;
+    showToast('✅','SAUVEGARDÉ (DÉMO)','Persistant après connexion Supabase','#00ff88');
+  }
+}
+
+/* ═══════════════════════════════════════════════
+   GLOBAL CHAT
+═══════════════════════════════════════════════ */
+const CNAMES = ['GamerX','ProPlayer','NeonFan','CyberWolf','StarLight','XenoRacer','LaserShot'];
+const CLINES = ["Let's gooo!!!","Poggers 🔥","GG EZ","ce stream est insane","subscribing rn!","OMEGALUL","quelle précision 😱","W streamer fr","clip ça !!"];
+const CCLSS  = ['c','p','g','o','v'];
+
+function startDemoChat() {
+  setInterval(() => {
+    appendMsg('global-chat', CNAMES[Math.floor(Math.random()*CNAMES.length)], CLINES[Math.floor(Math.random()*CLINES.length)]);
+  }, 2600);
+}
+
+function appendMsg(containerId, name, content) {
+  const el  = document.getElementById(containerId);
+  if (!el) return;
+  const cls = CCLSS[Math.abs(hashStr(name)) % CCLSS.length];
+  const div = document.createElement('div');
+  div.className   = 'chat-msg';
+  div.innerHTML   = `<span class="cn ${cls}">${esc(name)}</span>${esc(content)}`;
+  el.appendChild(div);
+  el.scrollTop    = el.scrollHeight;
+  if (el.children.length > 80) el.removeChild(el.firstChild);
+}
+
+function sendGlobalChat(e) {
+  if (e.key !== 'Enter' || !currentUser) return;
+  const inp = document.getElementById('gchat-field');
+  const val = inp.value.trim(); if (!val) return;
+  inp.value = '';
+  appendMsg('global-chat', currentUser.name.split(' ')[0], val);
+}
+
+/* ═══════════════════════════════════════════════
+   SETUP WIZARD
+═══════════════════════════════════════════════ */
+function openSetup()  { document.getElementById('setup-overlay').classList.remove('hidden'); }
+function closeSetup() { document.getElementById('setup-overlay').classList.add('hidden'); }
+
+function goSetupStep(n) {
+  document.querySelectorAll('.setup-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.setup-step-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('spanel-'+n).classList.add('active');
+  document.getElementById('stab-'+n).classList.add('active');
+}
+
+function saveCfg() {
+  const url = document.getElementById('cfg-supabase-url')?.value.trim()||'';
+  const key = document.getElementById('cfg-supabase-key')?.value.trim()||'';
+  const gid = document.getElementById('cfg-google-id')?.value.trim()||'';
+  const med = document.getElementById('cfg-media-url')?.value.trim()||'';
+  // Stocker dans localStorage (sans les secrets serveur)
+  const cfg = { supabaseUrl:url, supabaseKey:key, googleClientId:gid, mediaUrl:med };
+  localStorage.setItem('jgaming_cfg', JSON.stringify(cfg));
+}
+
+function loadCfgIntoSetup() {
+  const s = (id, val) => { const el=document.getElementById(id); if(el&&val) el.value=val; };
+  s('cfg-supabase-url', CFG.supabaseUrl);
+  s('cfg-supabase-key', CFG.supabaseKey);
+  s('cfg-google-id',    CFG.googleClientId);
+  s('cfg-media-url',    CFG.mediaUrl);
+}
+
+function applyConfig() {
+  saveCfg();
+  // Recharger la config
+  try { const saved=localStorage.getItem('jgaming_cfg'); if(saved) Object.assign(CFG,JSON.parse(saved)); } catch(e) {}
+
+  // Réinitialiser les clients
+  if (CFG.supabaseUrl && CFG.supabaseKey) {
+    try { supabase_client = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey); } catch(e){}
+  }
+  if (CFG.googleClientId) initGoogle();
+
+  closeSetup();
+  showToast('✅','CONFIG APPLIQUÉE','Rechargement des chaînes...','#00ff88');
+  setTimeout(() => loadChannels(), 800);
+}
+
+const SQL_SCRIPT = `-- JGaming — Script SQL Supabase
+-- Coller dans : Supabase → SQL Editor → Run
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE TABLE IF NOT EXISTS public.users (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  google_id TEXT UNIQUE NOT NULL,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  picture TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.channels (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT DEFAULT '',
+  category TEXT DEFAULT 'gaming',
+  stream_key TEXT UNIQUE NOT NULL,
+  is_live BOOLEAN DEFAULT false,
+  viewer_count INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.messages (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  channel_id UUID NOT NULL,
+  user_id UUID,
+  user_name TEXT,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Activer le chat temps réel
+-- Aller dans Database → Replication → Activer "messages"`;
+
+function copySql() {
+  navigator.clipboard.writeText(SQL_SCRIPT)
+    .then(() => showToast('📋','SQL COPIÉ !','Coller dans Supabase → SQL Editor','#00f5ff'))
+    .catch(() => {});
+}
+
+/* ═══════════════════════════════════════════════
+   HELPERS
+═══════════════════════════════════════════════ */
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('tab-'+tab).classList.add('active');
+  const nav = document.querySelector('.nav-item[data-tab="'+tab+'"]');
+  if (nav) nav.classList.add('active');
+  document.getElementById('profile-dd').classList.remove('open');
+  document.getElementById('user-profile').classList.remove('open');
+  if (tab === 'mystream') renderMyStream();
+}
+
+function toggleDd() {
+  document.getElementById('profile-dd').classList.toggle('open');
+  document.getElementById('user-profile').classList.toggle('open');
+}
+
+document.addEventListener('click', e => {
+  const pr = document.getElementById('user-profile');
+  if (pr && !pr.contains(e.target)) {
+    document.getElementById('profile-dd').classList.remove('open');
+    document.getElementById('user-profile').classList.remove('open');
+  }
+});
+
+function showToast(icon, title, sub, color) {
+  const t = document.getElementById('toast');
+  document.getElementById('t-icon').textContent  = icon;
+  document.getElementById('t-title').textContent = title;
+  document.getElementById('t-title').style.color = color;
+  document.getElementById('t-sub').textContent   = sub;
+  t.style.borderColor = color;
+  t.style.boxShadow   = `0 8px 30px rgba(0,0,0,.5),0 0 20px ${color}44`;
+  t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 4000);
+}
+
+function copyTxt(txt, msg) {
+  navigator.clipboard.writeText(txt).then(() => showToast('📋', msg||'Copié !', txt.slice(0,40), '#00f5ff')).catch(()=>{});
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function hashStr(s) {
+  let h=0; for(let c of String(s)) h=(Math.imul(31,h)+c.charCodeAt(0))|0; return h;
+}
+
+/* ═══════════════════════════════════════════════
+   DONNÉES DE DÉMO (si aucun backend configuré)
+═══════════════════════════════════════════════ */
+const DEMO_CHANNELS = [
+  { id:'d1', name:'kryptoplayer',  description:'RANKED — Iron to Radiant day 42!',   category:'fps',      is_live:true,  viewer_count:14205, stream_key:'sk_demo1', users:{id:'u1',name:'KryptoPlayer', picture:''} },
+  { id:'d2', name:'zenithgirl',    description:'Solo squads challenge — no mic',      category:'gaming',   is_live:true,  viewer_count:8930,  stream_key:'sk_demo2', users:{id:'u2',name:'ZenithGirl',   picture:''} },
+  { id:'d3', name:'pixelwizard',   description:'SkyBlock grind — diamond armor',      category:'minecraft',is_live:false, viewer_count:0,     stream_key:'sk_demo3', users:{id:'u3',name:'PixelWizard',  picture:''} },
+  { id:'d4', name:'neonblade',     description:'Roleplay server | chill session',     category:'gaming',   is_live:true,  viewer_count:3217,  stream_key:'sk_demo4', users:{id:'u4',name:'NeonBlade',    picture:''} },
+  { id:'d5', name:'shadowrift',    description:'First playthrough — NO spoilers plz', category:'rpg',      is_live:false, viewer_count:0,     stream_key:'sk_demo5', users:{id:'u5',name:'ShadowRift',   picture:''} },
+  { id:'d6', name:'lexprime',      description:'Challenger support main — éducatif',  category:'esport',   is_live:true,  viewer_count:22400, stream_key:'sk_demo6', users:{id:'u6',name:'LexPrime',     picture:''} },
+];
+</script>
+</body>
+</html>
